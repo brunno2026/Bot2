@@ -15,14 +15,14 @@ const execFileAsync = promisify(execFile);
 const TEMP_DIR = path.join(process.cwd(), 'temp');
 if (!fs.existsSync(TEMP_DIR)) fs.mkdirSync(TEMP_DIR, { recursive: true });
 
-const STICKER_PACK_NAME = 'Brunno𝑩𝒐𝒕';
+const STICKER_PACK_NAME = '𝑺𝒊𝒓𝒊𝒖𝒔𝑩𝒐𝒕';
 const STICKER_AUTHOR = '';
 const MAX_VIDEO_SEC = 6; // Máximo estable para animación WebP en WhatsApp
 
 // Memoria temporal para combinar un audio + foto/video (.saudio fijar)
 const pendingAudios = new Map();
 
-// 🔧 PARCHE EN MEMORIA PARA BAILEYS (Agrega campos nativos de Sound Stickers 2026)
+// 🔧 PARCHE EN MEMORIA PARA BAILEYS v6.7.x (Agrega campos nativos de Sound Stickers 2026)
 function patchProtoForSoundStickers() {
   const Message = proto.Message;
   const StickerMessage = proto.Message?.StickerMessage;
@@ -228,8 +228,8 @@ async function extractFullOggOpus(inputPath, outputPath) {
 }
 
 module.exports = {
-  commands: ['saudio', 'stickeraudio', 'sa', 'sconaudio'],
   name: 'saudio',
+  aliases: ['stickeraudio', 'sa', 'sconaudio'],
   category: 'convertidores',
   desc: 'Convierte un video (animación 6s + audio completo) o foto + audio en sticker nativo con sonido',
 
@@ -272,6 +272,136 @@ module.exports = {
         const fullSeconds = Math.max(1, Math.round(outProbe.duration || 1));
         pendingAudios.set(sender, {
           path: oggOut,
+          seconds: fullSeconds,
+          expiresAt: Date.now() + 2 * 60 * 1000
+        });
+
+        return reply(`🎙️ *Audio completo fijado (${fullSeconds}s).* Ahora responde a una *imagen* o *video* con *.saudio* para unirlos.`);
+      }
+
+      if (!info || (info.kind !== 'video' && info.kind !== 'image')) {
+        return reply(
+          `🔊 *STICKER NATIVO CON AUDIO* 🔊\n\n` +
+          `📹 *Desde un video:*\nEnvía o responde a un video con *.saudio* (animación de hasta 6s en bucle + audio completo).\n\n` +
+          `🖼️ *Desde una foto/video + audio aparte:*\n1. Responde a un audio con *.saudio fijar*\n2. Responde a una foto o video con *.saudio*`
+        );
+      }
+
+      // Revisar si el usuario tiene un audio fijado vigente
+      let pending = pendingAudios.get(sender);
+      if (pending && (Date.now() > pending.expiresAt || !fs.existsSync(pending.path))) {
+        pendingAudios.delete(sender);
+        pending = null;
+      }
+
+      const id = `${Date.now()}_${Math.floor(Math.random() * 9999)}`;
+      const inExt = info.kind === 'video' ? 'mp4' : 'jpg';
+      const inputPath = path.join(TEMP_DIR, `sa_in_${id}.${inExt}`);
+      const rawWebp = path.join(TEMP_DIR, `sa_raw_${id}.webp`);
+      const exifPath = path.join(TEMP_DIR, `sa_exif_${id}.exif`);
+      const finalWebp = path.join(TEMP_DIR, `sa_final_${id}.webp`);
+      const audioOgg = path.join(TEMP_DIR, `sa_aud_${id}.ogg`);
+
+      tempFiles.push(inputPath, rawWebp, exifPath, finalWebp, audioOgg);
+
+      const mediaBuffer = await downloadMedia(info.media, info.downloadType);
+      fs.writeFileSync(inputPath, mediaBuffer);
+
+      let audioBuffer = null;
+      let audioSeconds = 6;
+      let isAnimated = false;
+      let dim = 512;
+
+      if (info.kind === 'video') {
+        isAnimated = true;
+
+        if (pending) {
+          // Usa la duración COMPLETA del audio fijado, sin recortarlo a 6s
+          audioBuffer = fs.readFileSync(pending.path);
+          audioSeconds = pending.seconds;
+          try { fs.unlinkSync(pending.path); } catch {}
+          pendingAudios.delete(sender);
+        } else {
+          const probe = await probeMedia(inputPath);
+          if (!probe.hasAudio) {
+            return reply('❌ Ese video no tiene sonido. Usa uno con audio o fija uno primero con *.saudio fijar*.');
+          }
+          // Extrae toda la música/audio del video sin cortar
+          await extractFullOggOpus(inputPath, audioOgg);
+          audioBuffer = fs.readFileSync(audioOgg);
+          const audProbe = await probeMedia(audioOgg);
+          audioSeconds = Math.max(1, Math.round(audProbe.duration || 1));
+        }
+
+        // Recorta únicamente el video animado a 6 segundos (en bucle)
+        dim = await buildAnimatedWebp(inputPath, rawWebp, MAX_VIDEO_SEC);
+      } else {
+        if (!pending) {
+          return reply('❌ Una foto no tiene sonido. Responde primero a una nota de voz con *.saudio fijar* y luego a esta foto con *.saudio*.');
+        }
+        audioBuffer = fs.readFileSync(pending.path);
+        audioSeconds = pending.seconds;
+        try { fs.unlinkSync(pending.path); } catch {}
+        pendingAudios.delete(sender);
+
+        dim = await buildStaticWebp(inputPath, rawWebp);
+      }
+
+      // Inyectar EXIF del pack SiriusBot
+      fs.writeFileSync(exifPath, createExif());
+      await execFileAsync('webpmux', ['-set', 'exif', exifPath, rawWebp, '-o', finalWebp]);
+      const webpBuffer = fs.readFileSync(finalWebp);
+
+      // ☁️ Subir ambos archivos (WebP de 6s + Audio OGG completo) a WhatsApp
+      const [stickerUpload, audioUpload] = await Promise.all([
+        prepareWAMessageMedia({ sticker: webpBuffer }, { upload: sock.waUploadToServer }),
+        prepareWAMessageMedia(
+          { audio: audioBuffer, mimetype: 'audio/ogg; codecs=opus', ptt: false },
+          { upload: sock.waUploadToServer }
+        )
+      ]);
+
+      const audioMsgObj = {
+        ...audioUpload.audioMessage,
+        seconds: audioSeconds,
+        ptt: false,
+        mimetype: 'audio/ogg; codecs=opus'
+      };
+
+      const stickerMsgObj = {
+        ...stickerUpload.stickerMessage,
+        mimetype: 'image/webp',
+        width: dim,
+        height: dim,
+        isAnimated,
+        isAvatar: false,
+        isAiSticker: false,
+        isLottie: false,
+        stickerSentTs: Date.now(),
+        audioMessage: audioMsgObj
+      };
+
+      const payload = useWrapper
+        ? { audioStickerMessage: { message: { stickerMessage: stickerMsgObj } } }
+        : { stickerMessage: stickerMsgObj };
+
+      const waMsg = generateWAMessageFromContent(remoteJid, payload, {
+        userJid: sock.user.id,
+        quoted: useWrapper ? undefined : msg
+      });
+
+      await sock.relayMessage(remoteJid, waMsg.message, { messageId: waMsg.key.id });
+
+    } catch (err) {
+      console.log('❌ Error en stickeraudio:', err?.message || err);
+      return reply('❌ Ocurrió un error creando el sticker con audio.');
+    } finally {
+      tempFiles.forEach(file => {
+        try { if (file && fs.existsSync(file)) fs.unlinkSync(file); } catch {}
+      });
+    }
+  }
+};gOut,
           seconds: fullSeconds,
           expiresAt: Date.now() + 2 * 60 * 1000
         });
