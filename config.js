@@ -43,7 +43,7 @@ module.exports = {
   // ─────────────────────────────────────────
   // ⚡ OPCIONES EXTRA
   // ─────────────────────────────────────────
-  debug: true,
+  debug: false,
   antiSpam: true,
   maxMessagesPerMinute: 20
 };
