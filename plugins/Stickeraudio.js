@@ -22,7 +22,7 @@ const MAX_VIDEO_SEC = 6; // Máximo estable para animación WebP en WhatsApp
 // Memoria temporal para combinar un audio + foto/video (.saudio fijar)
 const pendingAudios = new Map();
 
-// 🔧 PARCHE EN MEMORIA PARA BAILEYS v6.7.x (Agrega campos nativos de Sound Stickers 2026)
+// 🔧 PARCHE EN MEMORIA PARA BAILEYS (Agrega campos nativos de Sound Stickers 2026)
 function patchProtoForSoundStickers() {
   const Message = proto.Message;
   const StickerMessage = proto.Message?.StickerMessage;
@@ -228,8 +228,8 @@ async function extractFullOggOpus(inputPath, outputPath) {
 }
 
 module.exports = {
+  commands: ['saudio', 'stickeraudio', 'sa', 'sconaudio'],
   name: 'saudio',
-  aliases: ['stickeraudio', 'sa', 'sconaudio'],
   category: 'convertidores',
   desc: 'Convierte un video (animación 6s + audio completo) o foto + audio en sticker nativo con sonido',
 
@@ -347,7 +347,7 @@ module.exports = {
         dim = await buildStaticWebp(inputPath, rawWebp);
       }
 
-      // Inyectar EXIF del pack SiriusBot
+      // Inyectar EXIF del pack
       fs.writeFileSync(exifPath, createExif());
       await execFileAsync('webpmux', ['-set', 'exif', exifPath, rawWebp, '-o', finalWebp]);
       const webpBuffer = fs.readFileSync(finalWebp);
