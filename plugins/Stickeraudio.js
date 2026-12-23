@@ -15,7 +15,7 @@ const execFileAsync = promisify(execFile);
 const TEMP_DIR = path.join(process.cwd(), 'temp');
 if (!fs.existsSync(TEMP_DIR)) fs.mkdirSync(TEMP_DIR, { recursive: true });
 
-const STICKER_PACK_NAME = '𝑺𝒊𝒓𝒊𝒖𝒔𝑩𝒐𝒕';
+const STICKER_PACK_NAME = 'BrunnoBot';
 const STICKER_AUTHOR = '';
 const MAX_VIDEO_SEC = 6; // Máximo estable para animación WebP en WhatsApp
 
