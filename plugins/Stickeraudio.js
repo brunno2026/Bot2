@@ -838,10 +838,12 @@ module.exports = {
         );
         
         await sock.relayMessage(
-          remoteJid,
-          waMsg.message,
-          { messageId: waMsg.key.id }
-        );
+  remoteJid,
+  waMsg.message,
+  { messageId: waMsg.key.id }
+);
+
+// Eliminar el audio después de enviar correctamente el sticker
 state.selectedAudios.delete(sessionKey);
 
 if (pending.timer) {
@@ -849,7 +851,8 @@ if (pending.timer) {
 }
 
 removeFile(pending.path);
-        return;
+
+return;
       }
 
     } catch (err) {
