@@ -602,6 +602,7 @@ function setupS3Listeners(sock) {
         state.selectedAudios.set(
           audioData.owner,
           audioData
+          audioData.expiresAt = Date.now() + SESSION_TIME;
         );
 
         state.awaitingReaction.delete(audioId);
