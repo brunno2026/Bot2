@@ -646,7 +646,7 @@ module.exports = {
 
       const state = setupS3Listeners(sock);
 
-      const command = args[0]?.toLowerCase() || '';
+      const cmd = (command || '').toLowerCase();
 
       const sessionKey = getSessionKey(
         remoteJid,
