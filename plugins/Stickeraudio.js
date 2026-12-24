@@ -599,11 +599,12 @@ function setupS3Listeners(sock) {
         }
 
         // Guardar audio seleccionado
-        state.selectedAudios.set(
-          audioData.owner,
-          audioData
-          audioData.expiresAt = Date.now() + SESSION_TIME;
-        );
+        audioData.expiresAt = Date.now() + SESSION_TIME;
+
+state.selectedAudios.set(
+  audioData.owner,
+  audioData
+);
 
         state.awaitingReaction.delete(audioId);
 
