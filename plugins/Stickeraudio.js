@@ -636,6 +636,7 @@ module.exports = {
     remoteJid,
     sender,
     args,
+    command,
     reply
   }) => {
     const tempFiles = [];
