@@ -348,10 +348,11 @@ async function buildStaticWebp(inputPath, outputPath) {
   return 512;
 }
 
-// 🎵 EXTRAER AUDIO COMPLETO
-async function extractFullOggOpus(inputPath, outputPath) {
+// 🎵 EXTRAER AUDIO (maxSec es opcional)
+async function extractFullOggOpus(inputPath, outputPath, maxSec) {
   await execFileAsync('ffmpeg', [
     '-y', '-i', inputPath,
+    ...(maxSec ? ['-t', String(maxSec)] : []),
     '-vn', '-map', '0:a:0',
     '-af', 'aresample=async=1:first_pts=0',
     '-c:a', 'libopus',
@@ -425,11 +426,11 @@ function setupS3Listeners(sock) {
 
         const remoteJid = message.key.remoteJid;
         const sender =
-  message.key.participantPn ||
-  message.key.participantAlt ||
-  message.key.participant ||
-  message.key.remoteJidAlt ||
-  remoteJid;
+          message.key.participantPn ||
+          message.key.participantAlt ||
+          message.key.participant ||
+          message.key.remoteJidAlt ||
+          remoteJid;
 
         const sessionKey = getSessionKey(
           remoteJid,
@@ -573,11 +574,11 @@ function setupS3Listeners(sock) {
         const reactionKey = reaction.key || {};
 
         const reactor =
-  reactionKey.participantPn ||
-  reactionKey.participantAlt ||
-  reactionKey.participant ||
-  reactionKey.remoteJidAlt ||
-  reactionKey.remoteJid;
+          reactionKey.participantPn ||
+          reactionKey.participantAlt ||
+          reactionKey.participant ||
+          reactionKey.remoteJidAlt ||
+          reactionKey.remoteJid;
 
         const reactorSession = getSessionKey(
           remoteJid,
@@ -601,10 +602,10 @@ function setupS3Listeners(sock) {
         // Guardar audio seleccionado
         audioData.expiresAt = Date.now() + SESSION_TIME;
 
-state.selectedAudios.set(
-  audioData.owner,
-  audioData
-);
+        state.selectedAudios.set(
+          audioData.owner,
+          audioData
+        );
 
         state.awaitingReaction.delete(audioId);
 
@@ -669,6 +670,139 @@ module.exports = {
       const info = getMediaInfo(targetMsg);
 
       const id = `${Date.now()}_${Math.floor(Math.random() * 99999)}`;
+
+      // ==========================================
+      // 🎬 COMANDO S2: AUDIO DIRECTO DEL VIDEO
+      // ==========================================
+
+      if (cmd === 's2') {
+
+        if (!info || info.kind !== 'video') {
+          return reply(
+            '❌ Para usar *.s2* tenés que responder a un video con sonido.'
+          );
+        }
+
+        const inputPath = path.join(TEMP_DIR, `s2_video_${id}.mp4`);
+        const rawWebp = path.join(TEMP_DIR, `s2_raw_${id}.webp`);
+        const exifPath = path.join(TEMP_DIR, `s2_exif_${id}.exif`);
+        const finalWebp = path.join(TEMP_DIR, `s2_final_${id}.webp`);
+        const audioPath = path.join(TEMP_DIR, `s2_audio_${id}.ogg`);
+
+        tempFiles.push(
+          inputPath,
+          rawWebp,
+          exifPath,
+          finalWebp,
+          audioPath
+        );
+
+        // Descargar video original
+        const mediaBuffer = await downloadMedia(
+          info.media,
+          info.downloadType
+        );
+
+        fs.writeFileSync(inputPath, mediaBuffer);
+
+        // Comprobar que tenga audio
+        const probe = await probeMedia(inputPath);
+
+        if (!probe.hasAudio) {
+          return reply(
+            '❌ El video no contiene audio. Probá con otro video.'
+          );
+        }
+
+        // Extraer el audio, recortado igual que la animación
+        await extractFullOggOpus(
+          inputPath,
+          audioPath,
+          MAX_VIDEO_SEC
+        );
+
+        const audioProbe = await probeMedia(audioPath);
+
+        if (!audioProbe.hasAudio) {
+          throw new Error('No se pudo extraer el audio del video');
+        }
+
+        const dim = await buildAnimatedWebp(
+          inputPath,
+          rawWebp,
+          MAX_VIDEO_SEC
+        );
+
+        fs.writeFileSync(exifPath, createExif());
+
+        await execFileAsync('webpmux', [
+          '-set', 'exif',
+          exifPath,
+          rawWebp,
+          '-o', finalWebp
+        ]);
+
+        const webpBuffer = fs.readFileSync(finalWebp);
+        const audioBuffer = fs.readFileSync(audioPath);
+
+        const [stickerUpload, audioUpload] = await Promise.all([
+          prepareWAMessageMedia(
+            { sticker: webpBuffer },
+            { upload: sock.waUploadToServer }
+          ),
+
+          prepareWAMessageMedia(
+            {
+              audio: audioBuffer,
+              mimetype: 'audio/ogg; codecs=opus',
+              ptt: false
+            },
+            { upload: sock.waUploadToServer }
+          )
+        ]);
+
+        const audioMsgObj = {
+          ...audioUpload.audioMessage,
+          seconds: Math.max(
+            1,
+            Math.round(audioProbe.duration || 1)
+          ),
+          ptt: false,
+          mimetype: 'audio/ogg; codecs=opus'
+        };
+
+        const stickerMsgObj = {
+          ...stickerUpload.stickerMessage,
+          mimetype: 'image/webp',
+          width: dim,
+          height: dim,
+          isAnimated: true,
+          isAvatar: false,
+          isAiSticker: false,
+          isLottie: false,
+          stickerSentTs: Date.now(),
+          audioMessage: audioMsgObj
+        };
+
+        const waMsg = generateWAMessageFromContent(
+          remoteJid,
+          {
+            stickerMessage: stickerMsgObj
+          },
+          {
+            userJid: sock.user.id,
+            quoted: msg
+          }
+        );
+
+        await sock.relayMessage(
+          remoteJid,
+          waMsg.message,
+          { messageId: waMsg.key.id }
+        );
+
+        return;
+      }
 
       // ==========================================
       // 🎵 COMANDO S3: INICIAR SELECCIÓN DE AUDIO
@@ -836,23 +970,23 @@ module.exports = {
             quoted: msg
           }
         );
-        
+
         await sock.relayMessage(
-  remoteJid,
-  waMsg.message,
-  { messageId: waMsg.key.id }
-);
+          remoteJid,
+          waMsg.message,
+          { messageId: waMsg.key.id }
+        );
 
-// Eliminar el audio después de enviar correctamente el sticker
-state.selectedAudios.delete(sessionKey);
+        // Eliminar el audio después de enviar correctamente el sticker
+        state.selectedAudios.delete(sessionKey);
 
-if (pending.timer) {
-  clearTimeout(pending.timer);
-}
+        if (pending.timer) {
+          clearTimeout(pending.timer);
+        }
 
-removeFile(pending.path);
+        removeFile(pending.path);
 
-return;
+        return;
       }
 
     } catch (err) {
