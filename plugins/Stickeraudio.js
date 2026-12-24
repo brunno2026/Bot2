@@ -171,6 +171,14 @@ function getQuotedMessage(msg) {
 function getMediaInfo(message) {
   if (!message) return null;
 
+  if (message.stickerMessage) {
+    return {
+      kind: 'sticker',
+      media: message.stickerMessage,
+      downloadType: 'sticker'
+    };
+  }
+
   if (message.videoMessage) {
     return {
       kind: 'video',
@@ -532,7 +540,7 @@ function setupS3Listeners(sock) {
             text:
               '✅ *Audio recibido correctamente.*\n\n' +
               'Ahora reaccioná a TU AUDIO con cualquier emoji. 🔊\n\n' +
-              'Después respondé a una foto o video con *.s3* para crear el sticker.'
+              'Después respondé a una foto, video o sticker con *.s3* para crear el sticker.'
           }, { quoted: message });
 
         } finally {
@@ -617,7 +625,7 @@ function setupS3Listeners(sock) {
           text:
             `✅ *Audio seleccionado correctamente.*\n\n` +
             `🎵 Reacción: ${reaction.text}\n\n` +
-            `Ahora respondé a una foto o video con *.s3*.`
+            `Ahora respondé a una foto, video o sticker con *.s3*.`
         });
 
       } catch (err) {
@@ -820,7 +828,7 @@ module.exports = {
                 '¿Qué audio querés ponerle a tu sticker?\n\n' +
                 '1. Respondé a este mensaje con el audio.\n' +
                 '2. Después reaccioná a ESE audio con cualquier emoji.\n' +
-                '3. Respondé a una foto o video con *.s3*.\n\n' +
+                '3. Respondé a una foto, video o sticker con *.s3*.\n\n' +
                 '⏳ Tenés 2 minutos para completar la selección.'
             },
             { quoted: msg }
@@ -834,10 +842,17 @@ module.exports = {
           return;
         }
 
-        // S3 solamente acepta fotos y videos
-        if (info.kind !== 'image' && info.kind !== 'video') {
+        // S3 acepta fotos, videos y stickers
+        if (!['image', 'video', 'sticker'].includes(info.kind)) {
           return reply(
-            '❌ Para usar *.s3* tenés que responder a una foto o video.'
+            '❌ Para usar *.s3* tenés que responder a una foto, video o sticker.'
+          );
+        }
+
+        // Los stickers Lottie no son WebP y no se pueden usar
+        if (info.kind === 'sticker' && info.media.isLottie) {
+          return reply(
+            '❌ Ese tipo de sticker animado no es compatible.'
           );
         }
 
@@ -863,7 +878,7 @@ module.exports = {
 
         const inputPath = path.join(
           TEMP_DIR,
-          `s3_in_${id}.${info.kind === 'video' ? 'mp4' : 'jpg'}`
+          `s3_in_${id}.${{ video: 'mp4', image: 'jpg', sticker: 'webp' }[info.kind]}`
         );
 
         const rawWebp = path.join(
@@ -898,7 +913,11 @@ module.exports = {
         let dim;
         const isAnimated = info.kind === 'video';
 
-        if (isAnimated) {
+        if (info.kind === 'sticker') {
+          // Ya es WebP: se copia tal cual para conservar el movimiento
+          fs.copyFileSync(inputPath, rawWebp);
+          dim = info.media.width || 512;
+        } else if (isAnimated) {
           dim = await buildAnimatedWebp(
             inputPath,
             rawWebp,
