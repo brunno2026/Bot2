@@ -814,3 +814,48 @@ module.exports = {
         const stickerMsgObj = {
           ...stickerUpload.stickerMessage,
           mimetype: 'image/webp',
+          width: dim,
+          height: dim,
+          isAnimated: true,
+          isAvatar: false,
+          isAiSticker: false,
+          isLottie: false,
+          stickerSentTs: Date.now(),
+          audioMessage: audioMsgObj
+        };
+
+        const waMsg = generateWAMessageFromContent(
+          remoteJid,
+          {
+            stickerMessage: stickerMsgObj
+          },
+          {
+            userJid: sock.user.id,
+            quoted: msg
+          }
+        );
+        
+        await sock.relayMessage(
+          remoteJid,
+          waMsg.message,
+          { messageId: waMsg.key.id }
+        );
+
+        return;
+      }
+
+    } catch (err) {
+      console.log(
+        '❌ Error en stickeraudio:',
+        err?.stack || err?.message || err
+      );
+
+      return reply(
+        '❌ Ocurrió un error creando el sticker con audio.'
+      );
+
+    } finally {
+      tempFiles.forEach(removeFile);
+    }
+  }
+};
