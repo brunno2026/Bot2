@@ -751,7 +751,6 @@ module.exports = {
           rawWebp,
           exifPath,
           finalWebp,
-          pending.path
         );
 
         const mediaBuffer = await downloadMedia(
