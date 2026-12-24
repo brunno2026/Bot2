@@ -376,10 +376,10 @@ function removeFile(filePath) {
 function normalizeJid(jid) {
   if (!jid) return '';
 
-  return jid.replace(
-    /^([^@:]+):\d+@/,
-    '$1@'
-  );
+  return String(jid)
+    .split('@')[0]
+    .split(':')[0]
+    .replace(/\D/g, '');
 }
 
 // 🔑 IDENTIFICADOR DE USUARIO Y CHAT
