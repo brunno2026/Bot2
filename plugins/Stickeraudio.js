@@ -726,12 +726,6 @@ module.exports = {
           );
         }
 
-        // Consumir el audio seleccionado
-
-        if (pending.timer) {
-          clearTimeout(pending.timer);
-        }
-
         const inputPath = path.join(
           TEMP_DIR,
           `s3_in_${id}.${info.kind === 'video' ? 'mp4' : 'jpg'}`
