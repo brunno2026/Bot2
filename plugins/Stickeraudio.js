@@ -727,7 +727,6 @@ module.exports = {
         }
 
         // Consumir el audio seleccionado
-        state.selectedAudios.delete(sessionKey);
 
         if (pending.timer) {
           clearTimeout(pending.timer);
