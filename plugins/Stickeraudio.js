@@ -425,7 +425,11 @@ function setupS3Listeners(sock) {
 
         const remoteJid = message.key.remoteJid;
         const sender =
-          message.key.participant || remoteJid;
+  message.key.participantPn ||
+  message.key.participantAlt ||
+  message.key.participant ||
+  message.key.remoteJidAlt ||
+  remoteJid;
 
         const sessionKey = getSessionKey(
           remoteJid,
