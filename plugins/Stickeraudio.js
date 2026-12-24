@@ -665,7 +665,7 @@ module.exports = {
       // 🎵 COMANDO S3: INICIAR SELECCIÓN DE AUDIO
       // ==========================================
 
-      if (command === 's3') {
+      if (cmd === 's3') {
 
         // Si no hay foto ni video, iniciar selección
         if (!info) {
