@@ -573,8 +573,11 @@ function setupS3Listeners(sock) {
         const reactionKey = reaction.key || {};
 
         const reactor =
-          reactionKey.participant ||
-          reactionKey.remoteJid;
+  reactionKey.participantPn ||
+  reactionKey.participantAlt ||
+  reactionKey.participant ||
+  reactionKey.remoteJidAlt ||
+  reactionKey.remoteJid;
 
         const reactorSession = getSessionKey(
           remoteJid,
