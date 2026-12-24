@@ -841,7 +841,13 @@ module.exports = {
           waMsg.message,
           { messageId: waMsg.key.id }
         );
+state.selectedAudios.delete(sessionKey);
 
+if (pending.timer) {
+  clearTimeout(pending.timer);
+}
+
+removeFile(pending.path);
         return;
       }
 
